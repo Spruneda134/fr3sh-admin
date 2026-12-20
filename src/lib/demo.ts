@@ -1,0 +1,36 @@
+export const demo = {
+  club: "Fr3sh FC",
+  clubId: "common-gen5:55725",
+  worker: {
+    id: "railway-prod-01",
+    version: "1.4.0",
+    environment: "production",
+    state: "healthy",
+    pollingMode: "ACTIVE",
+    heartbeat: "2026-12-20T15:56:42Z",
+    started: "2026-12-18T22:14:08Z",
+    failures: 0,
+  },
+  metrics: [
+    { day: "Dec 14", requests: 1840, failures: 18 },
+    { day: "Dec 15", requests: 2150, failures: 24 },
+    { day: "Dec 16", requests: 1928, failures: 11 },
+    { day: "Dec 17", requests: 2380, failures: 31 },
+    { day: "Dec 18", requests: 2015, failures: 14 },
+    { day: "Dec 19", requests: 2264, failures: 19 },
+    { day: "Dec 20", requests: 1996, failures: 9 },
+  ],
+  providers: [
+    ["EA Clubs API", "healthy", "Observed 2m ago"],
+    ["Supabase", "healthy", "Observed 1m ago"],
+    ["X publishing", "healthy", "Observed 4m ago"],
+    ["X media uploads", "degraded", "Last success 18m ago"],
+    ["OpenAI", "disabled", "Optional integration"],
+    ["Resend", "healthy", "Accepted 11m ago"],
+    ["Healthchecks.io", "healthy", "Ping 1m ago"],
+  ],
+  incidents: [
+    { severity: "warning", title: "Elevated X media latency", service: "x_media", duration: "18m", status: "active" },
+    { severity: "high", title: "Persistent match coverage gap", service: "ea", duration: "38h", status: "active" },
+  ],
+};
