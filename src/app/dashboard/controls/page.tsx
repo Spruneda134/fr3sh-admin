@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card, PageHeader, StatusBadge } from "@/components/ui";
 import { useLiveDashboard } from "@/lib/use-live-dashboard";
+import { GamingSessionPanel } from "@/components/gaming-session-panel";
 
 const controls = [
   ["BOT_ENABLED","Live publishing","Publishes external X posts. Match ingestion remains active."],
@@ -60,6 +61,7 @@ export default function ControlsPage(){
   }
   return <>
     <PageHeader title="Bot Controls" description="Validated runtime overrides; environment defaults remain authoritative"/>
+    <div className="mb-5"><GamingSessionPanel /></div>
     {!isDemo && live.loading && <p role="status">Loading controls…</p>}
     {!isDemo && live.error && <p role="alert">{live.error}</p>}
     {message && <p role="status" className="mb-4 text-sm text-[#e4ca67]">{message}</p>}

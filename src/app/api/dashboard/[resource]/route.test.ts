@@ -34,4 +34,30 @@ describe("dashboard resource authorization",()=>{
     expect(response.status).toBe(400);
     expect(mocks.rpc).toHaveBeenCalledOnce();
   });
+  it("submits a validated session command using the authorized club",async()=>{
+    configure();
+    mocks.rpc.mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:{id:"command",status:"pending"},error:null});
+    const request=new NextRequest("https://dashboard.invalid/api/dashboard/session",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:"end_session_recap",idempotencyKey:"command-key-1"}),
+    });
+    const response=await POST(request,{params:Promise.resolve({resource:"session"})});
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("dashboard_request_gaming_session_command",{
+      p_club:"common-gen5:55725",p_command_type:"end_session_recap",p_idempotency_key:"command-key-1",
+    });
+  });
+  it("rejects unauthorized and malformed session commands before the command RPC",async()=>{
+    configure();
+    mocks.rpc.mockResolvedValueOnce({data:false,error:null});
+    const request=()=>new NextRequest("https://dashboard.invalid/api/dashboard/session",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:"start_session",idempotencyKey:"command-key-1"}),
+    });
+    expect((await POST(request(),{params:Promise.resolve({resource:"session"})})).status).toBe(403);
+    mocks.rpc.mockResolvedValueOnce({data:true,error:null});
+    const invalid=new NextRequest("https://dashboard.invalid/api/dashboard/session",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:"unknown",idempotencyKey:"short"}),
+    });
+    expect((await POST(invalid,{params:Promise.resolve({resource:"session"})})).status).toBe(400);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
 });

@@ -30,6 +30,7 @@ const rpcByResource: Record<string, { name:string; args:(club:string,request:Nex
   controls:{name:"dashboard_get_controls",args:(club)=>({p_club:club})},
   audit:{name:"dashboard_get_controls",args:(club)=>({p_club:club})},
   billing:{name:"dashboard_get_billing",args:(club)=>({p_club:club})},
+  session:{name:"dashboard_get_gaming_session",args:(club)=>({p_club:club})},
 };
 
 export async function POST(request:NextRequest,{params}:{params:Promise<{resource:string}>}) {
@@ -47,6 +48,24 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{resourc
   const {data:authorized,error:authorizationError}=await supabase.rpc("dashboard_is_authorized",{p_club:club});
   if (authorizationError || authorized!==true) return NextResponse.json({error:"Dashboard access denied or unavailable"},{status:403});
   const {resource}=await params;
+  if (resource==="session") {
+    let body:unknown;
+    try { body=await request.json(); }
+    catch { return NextResponse.json({error:"A valid session command is required"},{status:400}); }
+    if (!body || typeof body!=="object" || Array.isArray(body)) {
+      return NextResponse.json({error:"A valid session command is required"},{status:400});
+    }
+    const {command,idempotencyKey}=body as Record<string,unknown>;
+    if (typeof command!=="string" || !["start_session","end_session_recap","return_to_automatic"].includes(command)
+      || typeof idempotencyKey!=="string" || idempotencyKey.trim().length<8 || idempotencyKey.length>128) {
+      return NextResponse.json({error:"A valid session command and idempotency key are required"},{status:400});
+    }
+    const {data,error}=await supabase.rpc("dashboard_request_gaming_session_command",{
+      p_club:club,p_command_type:command,p_idempotency_key:idempotencyKey,
+    });
+    if (error) return NextResponse.json({error:error.message},{status:403});
+    return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
   const body=await request.json();
   if ((resource==="controls" || resource==="controls-reset")
     && (!Number.isSafeInteger(body.revision) || body.revision < 0)) {
@@ -89,6 +108,18 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{resource
   if (!user) return NextResponse.json({error:"Authentication required"},{status:401});
 
   const {resource}=await params;
+  if (resource==="identity") {
+    const club=process.env.DASHBOARD_CLUB_ID;
+    if (!club) return NextResponse.json({error:"Dashboard club is not configured"},{status:503});
+    const {data:authorized,error}=await supabase.rpc("dashboard_is_authorized",{p_club:club});
+    if (error || authorized!==true) return NextResponse.json({error:"Dashboard access denied"},{status:403});
+    return NextResponse.json({
+      email:user.email ?? null,
+      identity:user.user_metadata?.display_name ?? user.user_metadata?.name ?? user.email ?? user.id,
+      administrator:true,
+      club,
+    });
+  }
   const target=rpcByResource[resource];
   if (!target) return NextResponse.json({error:"Unknown dashboard resource"},{status:404});
   const club=process.env.DASHBOARD_CLUB_ID;

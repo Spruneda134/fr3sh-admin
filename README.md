@@ -8,6 +8,12 @@ The [fr3sh-bot](https://github.com/Spruneda134/fr3sh-bot) is the Railway worker;
 
 **Deployment gate:** the V1.4 migration chain has been tested with PGlite, not against a production-like Supabase instance containing a copy of the previous schema and data. Validate the real grants, RLS, concurrent transactions, existing data and deployment/rollback procedure in isolated staging before approval. Do not apply production migrations or deploy without an approved change window.
 
+## V1.5 dashboard controls
+
+- Manual session commands are disabled until worker integration is verified; do not deploy this V1.5 work.
+- Division output is restricted to verified `currentSeasonLeaderboard/search` observations and marks stale or unverified observations.
+- The player performance scoring and report persistence are not yet production-ready.
+
 ## Local demo
 
 ```powershell

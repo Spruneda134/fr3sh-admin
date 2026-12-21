@@ -5,6 +5,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { demo } from "@/lib/demo";
 import { Card, MetricCard, PageHeader, StatusBadge } from "@/components/ui";
 import { useLiveDashboard } from "@/lib/use-live-dashboard";
+import { GamingSessionPanel } from "@/components/gaming-session-panel";
 
 type OverviewData = {
   publishedTotal?: number;
@@ -13,7 +14,7 @@ type OverviewData = {
   activeIncidents?: number;
   archivedMatches?: number;
   worker?: { state?: string; subsystemHealth?: Record<string,string> };
-  division?: { division?: string };
+  division?: { division?: string; source?: string; observedAt?: string; status?: string; stale?: boolean };
   lastEaPoll?: string;
   publicationActivity?: Array<{bucket_day:string;posts:number}>;
   recentIncidents?: Array<{title:string;service:string;severity:string;latest_occurrence_at:string}>;
@@ -25,7 +26,7 @@ export default function OverviewPage() {
   const overview = !isDemo ? live.data as OverviewData|null : null;
   const chartData = isDemo ? demo.metrics : (overview?.publicationActivity ?? []).map(row => ({day:new Date(row.bucket_day).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/Chicago"}),requests:Number(row.posts)}));
   const workerState = overview?.worker?.state ?? "Unavailable";
-  const division = overview?.division?.division ? `Division ${overview.division.division}` : "Unavailable";
+  const division = overview?.division?.division ?? "Unavailable";
   const formatRelative = (value?:string) => value ? new Date(value).toLocaleString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Unavailable";
   const services = isDemo ? demo.providers : Object.entries(overview?.worker?.subsystemHealth ?? {}).map(([name,state]) => [name,state,"Stored worker health"]);
   const incidents = isDemo ? demo.incidents : (overview?.recentIncidents ?? []).map(i => ({...i,duration:formatRelative(i.latest_occurrence_at)}));
@@ -38,9 +39,10 @@ export default function OverviewPage() {
       <MetricCard label="Pending posts" value={isDemo?"3":overview?.pendingQueue ?? "Unavailable"} detail="Stored queue state" icon={Clock3}/>
       <MetricCard label="Active incidents" value={isDemo?"2":overview?.activeIncidents ?? "Unavailable"} detail="Stored active incidents" icon={AlertTriangle}/>
       <MetricCard label="Archived matches" value={isDemo?"4,692":overview?.archivedMatches ?? "Unavailable"} detail="Competitive match archive" icon={Archive}/>
-      <MetricCard label="Current division" value={isDemo?"Division 2":division} detail="Latest verified snapshot" icon={Trophy}/>
+      <MetricCard label="Current division" value={isDemo?"Division 3":division} detail={isDemo?"currentSeasonLeaderboard/search · verified":overview?.division?.observedAt?`${overview.division.source??"Unknown source"} · ${overview.division.status??"unverified"} · ${formatRelative(overview.division.observedAt)}`:"Current-season source unavailable"} icon={Trophy}/>
       <MetricCard label="Last EA poll" value={isDemo?"2m":formatRelative(overview?.lastEaPoll)} detail="Successful cycle" icon={Activity}/>
     </div>
+    <div className="mt-5"><GamingSessionPanel /></div>
     <div className="mt-5 grid gap-5 xl:grid-cols-[1.55fr_1fr]">
       <Card className="p-5">
         <div className="mb-5 flex items-center justify-between"><div><h2 className="text-sm font-semibold">Publishing activity</h2><p className="mt-1 text-xs text-[#85898d]">Recorded published posts</p></div><div className="rounded-md border border-white/8 px-2 py-1 text-xs text-[#aaa]">7 days</div></div>

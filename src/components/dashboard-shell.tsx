@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity, BarChart3, Bell, ChevronLeft, Database, Gauge, LayoutDashboard,
   Menu, Newspaper, Settings, ShieldCheck, SlidersHorizontal, WalletCards, History, Send, X,
@@ -30,6 +30,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isDemo = process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DASHBOARD_DEMO_MODE === "true";
+  const [identity,setIdentity]=useState<{identity?:string;administrator?:boolean}|null>(null);
+  useEffect(()=>{
+    if (isDemo) return;
+    let active=true;
+    fetch("/api/dashboard/identity",{cache:"no-store"})
+      .then(async response=>response.ok?response.json():null)
+      .then(value=>{if(active)setIdentity(value);})
+      .catch(()=>{if(active)setIdentity(null);});
+    return ()=>{active=false};
+  },[isDemo]);
 
   return (
     <div className="min-h-screen bg-[#101113] text-[#f4f1e8]">
@@ -59,8 +69,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <div className="ml-auto flex items-center gap-3">
             <button className="relative h-9 w-9 rounded-md border border-white/8 text-[#aaaeb2]" aria-label="Notifications"><Bell size={16} className="mx-auto"/></button>
             <div className="h-8 w-px bg-white/8"/>
-            <div className="text-right"><div className="text-xs font-medium">{isDemo ? "Demo Admin" : "Dashboard"}</div><div className="text-[10px] text-[#85898d]">{isDemo ? "Synthetic data" : "Sign-in required"}</div></div>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#d7b84a] text-xs font-bold text-[#171717]">{isDemo ? "DA" : "FC"}</div>
+            <div className="text-right"><div className="text-xs font-medium">{isDemo?"Demo Admin":identity?.identity??"Dashboard"}</div><div className="text-[10px] text-[#85898d]">{isDemo?"Synthetic data":identity?.administrator?"Authenticated administrator":"Checking authentication"}</div></div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#d7b84a] text-xs font-bold text-[#171717]">{isDemo?"DA":identity?.administrator?"AD":"FC"}</div>
           </div>
         </header>
         <main className="p-5 md:p-7">{children}</main>
