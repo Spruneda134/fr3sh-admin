@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { Card, StatusBadge } from "@/components/ui";
 
 type Gap = { id:string; startAt:string; endAt:string; status:string; missingMatches?:number };
@@ -10,9 +11,9 @@ type Discrepancy = { scope:string; subject:string; metric:string; eaDelta:number
 export type WeeklyReview = {
   intervalStartAt:string; intervalEndAt:string; gaps:Gap[]; matches:Match[];
   discrepancies:Discrepancy[]; teamStats:Record<string,unknown>; ranking:Ranking[];
-  standings?:unknown[]; teamPost:string; standoutPost:string;
+  standings?:unknown[]; teamPost:string; standoutPost:string; graphicDigest?:string;
 };
-type Preview = { id:string; status:"requested"|"ready"|"rejected"; detail?:string; review?:WeeklyReview };
+type Preview = { id:string; status:"requested"|"ready"|"rejected"; detail?:string; completedAt?:string; review?:WeeklyReview };
 type Approval = { id:string; weekKey:string; status:string; detail?:string; recapStatus?:string; standoutStatus?:string };
 type Issues = { gaps?:Gap[]; discrepancies?:Discrepancy[] };
 
@@ -25,9 +26,14 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, o
   const [error,setError]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
   const [confirmedPreview,setConfirmedPreview]=useState<string|null>(null);
+  const [loadedGraphic,setLoadedGraphic]=useState<string|null>(null);
+  const [graphicError,setGraphicError]=useState<string|null>(null);
+  const [regenerationId,setRegenerationId]=useState<string|null>(null);
   const key=useRef<{previewId:string;value:string}|null>(null);
+  const refreshSequence=useRef(0);
 
   const refresh=useCallback((signal?:AbortSignal)=>{
+    const sequence=++refreshSequence.current;
     return Promise.all([
       fetch(`/api/dashboard/weekly-preview?weekKey=${encodeURIComponent(weekKey)}`,{cache:"no-store",signal}),
       fetch("/api/dashboard/weekly-approvals",{cache:"no-store",signal}),
@@ -38,12 +44,11 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, o
       if (!Array.isArray(approvals)) throw new Error("Weekly approval state is invalid.");
       return {nextPreview,approvals};
     }).then(({nextPreview,approvals})=>{
-      if (signal?.aborted) return;
+      if (signal?.aborted || sequence!==refreshSequence.current) return;
       setPreview(nextPreview);
       setApproval(approvals.find(item=>item.weekKey===weekKey) ?? null);
-      setError(null);
     }).catch((cause:unknown)=>{
-      if (!signal?.aborted) setError(cause instanceof Error?cause.message:"Weekly approval state is unavailable.");
+      if (!signal?.aborted && sequence===refreshSequence.current) setError(cause instanceof Error?cause.message:"Weekly approval state is unavailable.");
     });
   },[weekKey]);
 
@@ -57,19 +62,27 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, o
 
   const review=preview?.status==="ready"?preview.review:undefined;
   useEffect(()=>{onReview(weekKey,review??null);},[weekKey,review,onReview]);
-
   async function submit(resource:string,body:Record<string,unknown>) {
-    setBusy(true);setError(null);
+    const regenerating=resource==="weekly-preview-regenerate";
+    setBusy(true);setError(null);setConfirmedPreview(null);
+    if (regenerating) {
+      ++refreshSequence.current;
+      setPreview(null);setLoadedGraphic(null);setGraphicError(null);setRegenerationId(null);
+    }
     try {
       const response=await fetch(`/api/dashboard/${resource}`,{
         method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
       });
-      const result=await response.json() as {error?:string};
+      const result=await response.json() as {id?:string;status?:string;error?:string};
       if (!response.ok) {
         if (result.error?.includes("PREVIEW_STALE")) throw new Error("Report data changed. Request and confirm a new preview.");
         throw new Error(result.error ?? "The weekly report request failed.");
       }
-      setConfirmedPreview(null);
+      if (regenerating) {
+        if (!result.id || result.status!=="requested") throw new Error("The regeneration request returned an invalid response.");
+        setRegenerationId(result.id);
+        setPreview({id:result.id,status:"requested"});
+      }
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error?cause.message:"The weekly report request failed.");
@@ -93,12 +106,16 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, o
         {approval&&<p className="mt-2 text-xs">Approval: <StatusBadge state={approval.status}/>{approval.detail?` · ${approval.detail}`:""}
           {approval.recapStatus?` · Recap: ${approval.recapStatus}`:""}{approval.standoutStatus?` · Standout: ${approval.standoutStatus}`:""}</p>}
       </div>
-      {eligible&&!active&&<button disabled={busy} onClick={()=>void submit("weekly-preview",{weekKey})}
-        className="rounded-md border border-[#d7b84a]/30 px-3 py-2 text-xs text-[#dfc75f] disabled:opacity-40">{gaps.length||discrepancies.length?"Review & Approve Report":"Check review eligibility"}</button>}
+      {eligible&&!active&&<button disabled={busy||preview?.status==="requested"} onClick={()=>void submit(preview?"weekly-preview-regenerate":"weekly-preview",{weekKey})}
+        className="rounded-md border border-[#d7b84a]/30 px-3 py-2 text-xs text-[#dfc75f] disabled:opacity-40">
+        {busy?"Requesting preview...":preview?"Regenerate preview":gaps.length||discrepancies.length?"Review & Approve Report":"Check review eligibility"}</button>}
     </div>
     {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
+    {regenerationId && preview?.id===regenerationId && preview.status==="ready"
+      &&<p role="status" className="mt-3 text-xs text-green-300">Preview regenerated. Review both posts and the graphic before confirming.</p>}
     {preview?.status==="requested"&&<p role="status" className="mt-3 text-xs text-[#b3b6b9]">Preview requested. Waiting for the worker.</p>}
     {preview?.status==="rejected"&&<p className="mt-3 text-xs text-amber-300">Preview unavailable: {preview.detail??"The report did not pass validation."}</p>}
+    {preview?.status==="ready"&&preview.completedAt&&<p className="mt-3 text-xs text-[#b3b6b9]">Preview generated: {new Date(preview.completedAt).toLocaleString()}</p>}
     <div className="mt-4 space-y-4 text-xs">
       {review&&<p><b>Reporting period:</b> {review.intervalStartAt} to {review.intervalEndAt} (exclusive)</p>}
       <div><h3 className="font-semibold">Coverage gaps to approve</h3>
@@ -119,6 +136,15 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, o
         {review.ranking.length?<ol className="mt-1 max-h-48 space-y-1 overflow-auto text-[#b3b6b9]">{review.ranking.map((player,i)=>
           <li key={player.playerId} className="break-words">{player.rank??i+1}. {player.name} · {player.score} points</li>)}</ol>
           :<p className="mt-1 text-[#85898d]">No sufficiently rated player ranking is available.</p>}</div>
+      <div><h3 className="font-semibold">Team recap graphic preview</h3>
+        {preview && review.graphicDigest
+          ? <Image unoptimized src={`/api/dashboard/weekly-preview-graphic?previewId=${encodeURIComponent(preview.id)}`}
+            width={1600} height={1600} alt="Generated weekly team recap graphic"
+            className="mt-2 h-auto w-full max-w-md rounded-md" onLoad={()=>{setLoadedGraphic(preview.id);setGraphicError(null);}}
+            onError={()=>{setLoadedGraphic(null);setGraphicError("Unable to load the graphic. Regenerate the preview before approving.");}}/>
+          : <p className="mt-1 text-amber-300">Graphic preview unavailable. Regenerate the preview before approving.</p>}
+        {graphicError&&<p role="alert" className="mt-1 text-red-300">{graphicError}</p>}
+      </div>
       <div className="grid gap-3 md:grid-cols-2">{[["Intended graphical team recap",review.teamPost],["Intended standalone text post",review.standoutPost]].map(([label,text])=>
         <div key={label} className="min-w-0 rounded-md border border-white/10 p-3"><h3 className="font-semibold">{label}</h3>
           <p className="mt-2 whitespace-pre-wrap break-words text-[#b3b6b9]">{text}</p></div>)}</div>
@@ -126,7 +152,7 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, o
         <label className="flex items-start gap-2"><input type="checkbox" checked={confirmedPreview===preview?.id}
           onChange={event=>setConfirmedPreview(event.target.checked?preview?.id??null:null)}/>
           <span>I approve the displayed completeness issues and both disclosed posts based only on the matches shown.</span></label>
-        <button disabled={busy||!!error||confirmedPreview!==preview?.id} onClick={()=>{
+        <button disabled={busy||!!error||loadedGraphic!==preview?.id||confirmedPreview!==preview?.id} onClick={()=>{
           if (!preview) return;
           if (key.current?.previewId!==preview.id) key.current={previewId:preview.id,value:crypto.randomUUID()};
           void submit("weekly-approval",{previewId:preview.id,idempotencyKey:key.current.value,confirmed:true});

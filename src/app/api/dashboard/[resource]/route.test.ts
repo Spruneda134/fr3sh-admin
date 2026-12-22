@@ -94,4 +94,24 @@ describe("dashboard resource authorization",()=>{
       p_idempotency_key:"approval-key",p_confirmed:true,
     });
   });
+  it("requests regeneration without approving and serves its authorized PNG",async()=>{
+      configure();
+      const id="11111111-1111-1111-1111-111111111111";
+      mocks.rpc.mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:{id,status:"requested"},error:null});
+      const request=new NextRequest("https://dashboard.invalid/api/dashboard/weekly-preview-regenerate",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({weekKey:"2024-01-01"}),
+      });
+      expect((await POST(request,{params:Promise.resolve({resource:"weekly-preview-regenerate"})})).status).toBe(200);
+      expect(mocks.rpc).toHaveBeenLastCalledWith("dashboard_regenerate_weekly_preview",{
+        p_club:"common-gen5:55725",p_week_key:"2024-01-01",
+      });
+      const png=Buffer.from([137,80,78,71,13,10,26,10,1,2]);
+      mocks.rpc.mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:png.toString("base64"),error:null});
+      const response=await GET(new NextRequest(`https://dashboard.invalid/api/dashboard/weekly-preview-graphic?previewId=${id}`),
+        {params:Promise.resolve({resource:"weekly-preview-graphic"})});
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+      expect(mocks.rpc).toHaveBeenLastCalledWith("dashboard_get_weekly_preview_graphic",{p_club:"common-gen5:55725",p_preview_id:id});
+  });
 });

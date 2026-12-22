@@ -18,6 +18,8 @@ The [fr3sh-bot](https://github.com/Spruneda134/fr3sh-bot) is the Railway worker;
 
 Normal weekly reports remain automatic. A withheld report can request a worker-generated, read-only review of recorded gaps and cumulative discrepancies; only classified historical completeness issues can be approved. The worker revalidates independent safety checks before queueing. Preview statistics are marked preliminary and incomplete, and rejected reviews explain the blocking issue. For an existing V1.6 database, apply the bot's additive `20261230000000_v161_weekly_coverage.sql` only after verifying migration history and staging roles, concurrency and recovery. No new runtime environment variables are required.
 
+For preview regeneration and the actual team graphic, apply the bot's additive `20261231000000_weekly_preview_regeneration.sql` after V1.6.1 and deploy the matching worker and dashboard together. Regeneration supersedes the old preview and requires a fresh confirmation. Older queued incomplete posts with the former disclosure are held for operational review.
+
 Browser tests start an isolated development server with synthetic demo data and both demo flags enabled. They write test results to a temporary directory unless `PLAYWRIGHT_OUTPUT_DIR` is set.
 Run the separately mocked desktop/mobile approval workflow with `PLAYWRIGHT_APPROVAL_MODE=true` and `npx playwright test weekly-approval`; this test-only setting never enables demo mode in production.
 

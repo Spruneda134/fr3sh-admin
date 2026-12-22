@@ -70,16 +70,17 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{resourc
     if (error) return NextResponse.json({error:error.message},{status:403});
     return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
-  if (resource==="weekly-preview" || resource==="weekly-approval") {
+  if (resource==="weekly-preview" || resource==="weekly-preview-regenerate" || resource==="weekly-approval") {
     let body:unknown;
     try { body=await request.json(); } catch { return NextResponse.json({error:"A valid weekly report request is required"},{status:400}); }
     if (!body || typeof body!=="object" || Array.isArray(body))
       return NextResponse.json({error:"A valid weekly report request is required"},{status:400});
     const b=body as Record<string,unknown>;
-    if (resource==="weekly-preview") {
+    if (resource==="weekly-preview" || resource==="weekly-preview-regenerate") {
       if (typeof b.weekKey!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.weekKey))
         return NextResponse.json({error:"A valid reporting week is required"},{status:400});
-      const {data,error}=await supabase.rpc("dashboard_request_weekly_preview",{p_club:club,p_week_key:b.weekKey});
+      const {data,error}=await supabase.rpc(resource==="weekly-preview-regenerate"
+        ?"dashboard_regenerate_weekly_preview":"dashboard_request_weekly_preview",{p_club:club,p_week_key:b.weekKey});
       if (error) return NextResponse.json({error:error.message},{status:409});
       return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
     }
@@ -166,7 +167,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{resource
     });
   }
   const target=rpcByResource[resource];
-  if (!target) return NextResponse.json({error:"Unknown dashboard resource"},{status:404});
+  if (!target && resource!=="weekly-preview-graphic") return NextResponse.json({error:"Unknown dashboard resource"},{status:404});
   if (resource==="weekly-preview" && !/^\d{4}-\d{2}-\d{2}$/.test(request.nextUrl.searchParams.get("weekKey") ?? ""))
     return NextResponse.json({error:"A valid reporting week is required"},{status:400});
   const club=process.env.DASHBOARD_CLUB_ID;
@@ -174,6 +175,20 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{resource
 
   const {data:authorized,error:authorizationError}=await supabase.rpc("dashboard_is_authorized",{p_club:club});
   if (authorizationError || authorized!==true) return NextResponse.json({error:"Dashboard access denied or unavailable"},{status:403});
+  if (resource==="weekly-preview-graphic") {
+    const previewId=request.nextUrl.searchParams.get("previewId");
+    if (!previewId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(previewId))
+      return NextResponse.json({error:"A valid preview is required"},{status:400});
+    const {data,error}=await supabase.rpc("dashboard_get_weekly_preview_graphic",{p_club:club,p_preview_id:previewId});
+    if (error || typeof data!=="string") return NextResponse.json({error:"Preview graphic unavailable"},{status:404});
+    const image=Buffer.from(data,"base64");
+    if (image.length<8 || !image.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
+      return NextResponse.json({error:"Preview graphic is invalid"},{status:500});
+    return new NextResponse(new Uint8Array(image),{headers:{
+      "Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
+    }});
+  }
+  if (!target) return NextResponse.json({error:"Unknown dashboard resource"},{status:404});
   const {data,error}=await supabase.rpc(target.name,target.args(club,request));
   if (error) return NextResponse.json({error:"Dashboard data access denied or unavailable"},{status:403});
   return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
