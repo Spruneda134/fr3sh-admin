@@ -14,6 +14,13 @@ The [fr3sh-bot](https://github.com/Spruneda134/fr3sh-bot) is the Railway worker;
 - Division output is restricted to verified `currentSeasonLeaderboard/search` observations and marks stale or unverified observations.
 - The player performance scoring and report persistence are not yet production-ready.
 
+## V1.6 work in progress
+
+Historical weekly approval now requests a worker-generated, read-only preview and requires explicit confirmation of the displayed gaps and posts. The worker revalidates the preview and queues the pair only when all other safety checks pass; approval and individual publication states are displayed. The preview and public posts disclose incomplete coverage. After the V1.5.2 chain, the bot migrations `20261228000000_v160_reports_incidents.sql` and `20261229000000_v160_weekly_approval_execution.sql` are required in that order. Validate their real Supabase roles, concurrency and recovery in isolated staging before any approved production deployment. No new runtime environment variables are required.
+
+Browser tests start an isolated development server with synthetic demo data and both demo flags enabled. They write test results to a temporary directory unless `PLAYWRIGHT_OUTPUT_DIR` is set.
+Run the separately mocked desktop/mobile approval workflow with `PLAYWRIGHT_APPROVAL_MODE=true` and `npx playwright test weekly-approval`; this test-only setting never enables demo mode in production.
+
 ## Local demo
 
 ```powershell

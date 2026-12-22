@@ -24,3 +24,14 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@media print {
+  body { background: white; color: black; }
+  aside, header, .report-page > :not(.report-print) { display: none !important; }
+  main { padding: 0 !important; }
+  .report-print { display: block !important; color: black; font-size: 10pt; }
+  .report-print h1 { font-size: 20pt; font-weight: bold; }
+  .report-print h2 { font-size: 14pt; font-weight: bold; margin-top: 1em; }
+  .report-print h3 { font-size: 11pt; font-weight: bold; }
+  .print-player { break-inside: avoid; border-top: 1px solid #999; padding: 0.5em 0; }
+}

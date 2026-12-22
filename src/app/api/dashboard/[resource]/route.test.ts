@@ -60,4 +60,38 @@ describe("dashboard resource authorization",()=>{
     expect((await POST(invalid,{params:Promise.resolve({resource:"session"})})).status).toBe(400);
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
+  it("requests a club-scoped weekly preview and requires explicit confirmation",async()=>{
+    configure();
+    mocks.rpc.mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:{id:"preview",status:"requested"},error:null});
+    const request=new NextRequest("https://dashboard.invalid/api/dashboard/weekly-preview",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({weekKey:"2024-01-01"}),
+    });
+    expect((await POST(request,{params:Promise.resolve({resource:"weekly-preview"})})).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("dashboard_request_weekly_preview",{
+      p_club:"common-gen5:55725",p_week_key:"2024-01-01",
+    });
+    mocks.rpc.mockResolvedValueOnce({data:true,error:null});
+    const noConfirmation=new NextRequest("https://dashboard.invalid/api/dashboard/weekly-approval",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        previewId:"11111111-1111-1111-1111-111111111111",idempotencyKey:"approval-key",confirmed:false,
+      }),
+    });
+    expect((await POST(noConfirmation,{params:Promise.resolve({resource:"weekly-approval"})})).status).toBe(400);
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  });
+  it("forwards a confirmed preview and surfaces stale evidence",async()=>{
+    configure();
+    mocks.rpc.mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:null,error:{message:"PREVIEW_STALE"}});
+    const request=new NextRequest("https://dashboard.invalid/api/dashboard/weekly-approval",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        previewId:"11111111-1111-1111-1111-111111111111",idempotencyKey:"approval-key",confirmed:true,
+      }),
+    });
+    const response=await POST(request,{params:Promise.resolve({resource:"weekly-approval"})});
+    expect(response.status).toBe(409);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("dashboard_confirm_weekly_preview",{
+      p_club:"common-gen5:55725",p_preview_id:"11111111-1111-1111-1111-111111111111",
+      p_idempotency_key:"approval-key",p_confirmed:true,
+    });
+  });
 });

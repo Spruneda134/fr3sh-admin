@@ -26,6 +26,10 @@ const rpcByResource: Record<string, { name:string; args:(club:string,request:Nex
   })},
   integrity:{name:"dashboard_get_integrity",args:(club)=>({p_club:club})},
   reports:{name:"dashboard_get_reports",args:(club)=>({p_club:club})},
+  "weekly-preview":{name:"dashboard_get_weekly_preview",args:(club,request)=>({
+    p_club:club,p_week_key:request.nextUrl.searchParams.get("weekKey"),
+  })},
+  "weekly-approvals":{name:"dashboard_get_weekly_report_approvals",args:(club)=>({p_club:club})},
   settings:{name:"dashboard_get_settings",args:(club)=>({p_club:club})},
   controls:{name:"dashboard_get_controls",args:(club)=>({p_club:club})},
   audit:{name:"dashboard_get_controls",args:(club)=>({p_club:club})},
@@ -62,6 +66,47 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{resourc
     }
     const {data,error}=await supabase.rpc("dashboard_request_gaming_session_command",{
       p_club:club,p_command_type:command,p_idempotency_key:idempotencyKey,
+    });
+    if (error) return NextResponse.json({error:error.message},{status:403});
+    return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
+  if (resource==="weekly-preview" || resource==="weekly-approval") {
+    let body:unknown;
+    try { body=await request.json(); } catch { return NextResponse.json({error:"A valid weekly report request is required"},{status:400}); }
+    if (!body || typeof body!=="object" || Array.isArray(body))
+      return NextResponse.json({error:"A valid weekly report request is required"},{status:400});
+    const b=body as Record<string,unknown>;
+    if (resource==="weekly-preview") {
+      if (typeof b.weekKey!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.weekKey))
+        return NextResponse.json({error:"A valid reporting week is required"},{status:400});
+      const {data,error}=await supabase.rpc("dashboard_request_weekly_preview",{p_club:club,p_week_key:b.weekKey});
+      if (error) return NextResponse.json({error:error.message},{status:409});
+      return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+    }
+    if (typeof b.previewId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.previewId)
+      || typeof b.idempotencyKey!=="string" || b.idempotencyKey.trim().length<8 || b.idempotencyKey.length>128
+      || b.confirmed!==true) {
+      return NextResponse.json({error:"An explicit confirmation and valid preview are required"},{status:400});
+    }
+    const {data,error}=await supabase.rpc("dashboard_confirm_weekly_preview",{
+      p_club:club,p_preview_id:b.previewId,p_idempotency_key:b.idempotencyKey,p_confirmed:true,
+    });
+    if (error) return NextResponse.json({error:error.message},{status:409});
+    return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
+  if (resource==="incident-action") {
+    let body:unknown;
+    try { body=await request.json(); } catch { return NextResponse.json({error:"A valid incident action is required"},{status:400}); }
+    if (!body || typeof body!=="object" || Array.isArray(body))
+      return NextResponse.json({error:"A valid incident action is required"},{status:400});
+    const b=body as Record<string,unknown>;
+    if (typeof b.id!=="string" || typeof b.action!=="string"
+      || !["acknowledged","resolved","archived","reopened"].includes(b.action)) {
+      return NextResponse.json({error:"A valid incident action is required"},{status:400});
+    }
+    const {data,error}=await supabase.rpc("dashboard_mutate_incident",{
+      p_club:club,p_incident_id:b.id,p_action:b.action,
+      p_resolution_note:typeof b.note==="string"?b.note:null,
     });
     if (error) return NextResponse.json({error:error.message},{status:403});
     return NextResponse.json(data,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -122,6 +167,8 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{resource
   }
   const target=rpcByResource[resource];
   if (!target) return NextResponse.json({error:"Unknown dashboard resource"},{status:404});
+  if (resource==="weekly-preview" && !/^\d{4}-\d{2}-\d{2}$/.test(request.nextUrl.searchParams.get("weekKey") ?? ""))
+    return NextResponse.json({error:"A valid reporting week is required"},{status:400});
   const club=process.env.DASHBOARD_CLUB_ID;
   if (!club) return NextResponse.json({error:"Dashboard club is not configured"},{status:503});
 
