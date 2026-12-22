@@ -6,14 +6,20 @@ import { Card, StatusBadge } from "@/components/ui";
 type Gap = { id:string; startAt:string; endAt:string; status:string; missingMatches?:number };
 type Match = { id:string; completedAt:string; opponentName:string; clubScore:number; opponentScore:number; result:string };
 type Ranking = { playerId:string; name:string; score:number; rank?:number };
-type Review = {
+type Discrepancy = { scope:string; subject:string; metric:string; eaDelta:number; archivedDelta:number };
+export type WeeklyReview = {
   intervalStartAt:string; intervalEndAt:string; gaps:Gap[]; matches:Match[];
-  teamStats:Record<string,unknown>; ranking:Ranking[]; teamPost:string; standoutPost:string;
+  discrepancies:Discrepancy[]; teamStats:Record<string,unknown>; ranking:Ranking[];
+  standings?:unknown[]; teamPost:string; standoutPost:string;
 };
-type Preview = { id:string; status:"requested"|"ready"|"rejected"; detail?:string; review?:Review };
+type Preview = { id:string; status:"requested"|"ready"|"rejected"; detail?:string; review?:WeeklyReview };
 type Approval = { id:string; weekKey:string; status:string; detail?:string; recapStatus?:string; standoutStatus?:string };
+type Issues = { gaps?:Gap[]; discrepancies?:Discrepancy[] };
 
-export function WeeklyApprovalPanel({ weekKey, eligible, demo }:{ weekKey:string; eligible:boolean; demo:boolean }) {
+export function WeeklyApprovalPanel({ weekKey, eligible, demo, reason, issues, onReview }:{
+  weekKey:string; eligible:boolean; demo:boolean; reason?:string; issues?:Issues;
+  onReview:(weekKey:string,review:WeeklyReview|null)=>void
+}) {
   const [preview,setPreview]=useState<Preview|null>(null);
   const [approval,setApproval]=useState<Approval|null>(null);
   const [error,setError]=useState<string|null>(null);
@@ -49,6 +55,9 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo }:{ weekKey:string
     return ()=>{controller.abort();clearInterval(timer);};
   },[demo,refresh]);
 
+  const review=preview?.status==="ready"?preview.review:undefined;
+  useEffect(()=>{onReview(weekKey,review??null);},[weekKey,review,onReview]);
+
   async function submit(resource:string,body:Record<string,unknown>) {
     setBusy(true);setError(null);
     try {
@@ -71,27 +80,36 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo }:{ weekKey:string
     <p className="mt-2 text-xs text-[#85898d]">Approval is unavailable in demo mode.</p></Card>;
 
   const active=approval && ["pending","processing","queued","published"].includes(approval.status);
-  const review=preview?.status==="ready"?preview.review:undefined;
   const stats=review?.teamStats;
+  const gaps=review?.gaps??issues?.gaps??[];
+  const discrepancies=review?.discrepancies??issues?.discrepancies??[];
   return <Card className="mt-4 p-5">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><h2 className="text-sm font-semibold">Weekly publication approval</h2>
-        <p className="mt-1 text-xs text-amber-300">Incomplete coverage: the preview and posts include available verified archived matches only.</p>
+        <p className="mt-1 text-xs text-amber-300">{gaps.length||discrepancies.length
+          ?"Incomplete coverage: the preview and posts include available verified archived matches only."
+          :"The worker must verify whether this withheld report can be reviewed."}</p>
+        {reason&&<p className="mt-2 text-xs text-[#b3b6b9]">Withholding reason: {reason}</p>}
         {approval&&<p className="mt-2 text-xs">Approval: <StatusBadge state={approval.status}/>{approval.detail?` · ${approval.detail}`:""}
           {approval.recapStatus?` · Recap: ${approval.recapStatus}`:""}{approval.standoutStatus?` · Standout: ${approval.standoutStatus}`:""}</p>}
       </div>
       {eligible&&!active&&<button disabled={busy} onClick={()=>void submit("weekly-preview",{weekKey})}
-        className="rounded-md border border-[#d7b84a]/30 px-3 py-2 text-xs text-[#dfc75f] disabled:opacity-40">Request preview</button>}
+        className="rounded-md border border-[#d7b84a]/30 px-3 py-2 text-xs text-[#dfc75f] disabled:opacity-40">{gaps.length||discrepancies.length?"Review & Approve Report":"Check review eligibility"}</button>}
     </div>
     {error&&<p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
     {preview?.status==="requested"&&<p role="status" className="mt-3 text-xs text-[#b3b6b9]">Preview requested. Waiting for the worker.</p>}
     {preview?.status==="rejected"&&<p className="mt-3 text-xs text-amber-300">Preview unavailable: {preview.detail??"The report did not pass validation."}</p>}
-    {review&&<div className="mt-4 space-y-4 text-xs">
-      <p><b>Reporting period:</b> {review.intervalStartAt} to {review.intervalEndAt} (exclusive)</p>
+    <div className="mt-4 space-y-4 text-xs">
+      {review&&<p><b>Reporting period:</b> {review.intervalStartAt} to {review.intervalEndAt} (exclusive)</p>}
       <div><h3 className="font-semibold">Coverage gaps to approve</h3>
-        <ul className="mt-1 space-y-1 text-[#b3b6b9]">{review.gaps.map(gap=><li key={gap.id} className="break-words">
+        <ul className="mt-1 space-y-1 text-[#b3b6b9]">{gaps.map(gap=><li key={gap.id} className="break-words">
           {gap.id}: {gap.startAt} to {gap.endAt} · {gap.status}{gap.missingMatches!=null?` · ${gap.missingMatches} missing matches`:""}
-        </li>)}</ul></div>
+        </li>)}</ul>{!gaps.length&&<p className="mt-1 text-[#85898d]">No overlapping gap recorded.</p>}</div>
+      <div><h3 className="font-semibold">Cumulative archive discrepancies</h3>
+        <ul className="mt-1 space-y-1 text-[#b3b6b9]">{discrepancies.map((item,i)=><li key={`${item.scope}-${item.subject}-${item.metric}-${i}`} className="break-words">
+          {item.scope} · {item.subject} · {item.metric}: EA {item.eaDelta}, archived {item.archivedDelta}
+        </li>)}</ul>{!discrepancies.length&&<p className="mt-1 text-[#85898d]">No discrepancies recorded.</p>}</div>
+      {review&&<>
       <div><h3 className="font-semibold">Available verified matches ({review.matches.length})</h3>
         <ul className="mt-1 max-h-48 space-y-1 overflow-auto text-[#b3b6b9]">{review.matches.map(match=><li key={match.id} className="break-words">
           {match.completedAt} · {match.opponentName} · {match.clubScore}-{match.opponentScore} ({match.result})
@@ -107,7 +125,7 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo }:{ weekKey:string
       {eligible&&!active&&<div className="space-y-3">
         <label className="flex items-start gap-2"><input type="checkbox" checked={confirmedPreview===preview?.id}
           onChange={event=>setConfirmedPreview(event.target.checked?preview?.id??null:null)}/>
-          <span>I approve these specific coverage gaps and both disclosed posts based only on the matches shown.</span></label>
+          <span>I approve the displayed completeness issues and both disclosed posts based only on the matches shown.</span></label>
         <button disabled={busy||!!error||confirmedPreview!==preview?.id} onClick={()=>{
           if (!preview) return;
           if (key.current?.previewId!==preview.id) key.current={previewId:preview.id,value:crypto.randomUUID()};
@@ -115,6 +133,7 @@ export function WeeklyApprovalPanel({ weekKey, eligible, demo }:{ weekKey:string
         }} className="rounded-md border border-[#d7b84a]/30 px-3 py-2 text-[#dfc75f] disabled:opacity-40">Queue approved report</button>
         <p className="text-[#85898d]">The worker revalidates the preview before queueing. Publication remains subject to existing controls.</p>
       </div>}
-    </div>}
+      </>}
+    </div>
   </Card>;
 }

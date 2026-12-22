@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { BarChart3, ChevronLeft, ChevronRight, Download, FileText, Search, Share2 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, PageHeader, StatusBadge } from "@/components/ui";
 import { useLiveDashboard } from "@/lib/use-live-dashboard";
 import { reportCsv, reportIsIncomplete } from "@/lib/report-export";
-import { WeeklyApprovalPanel } from "./weekly-approval-panel";
+import { WeeklyApprovalPanel, type WeeklyReview } from "./weekly-approval-panel";
 
 type Player = Record<string, unknown>;
 type Report = Record<string, unknown>;
@@ -39,13 +39,22 @@ export default function ReportsPage() {
   const [period,setPeriod]=useState(0);
   const [query,setQuery]=useState("");
   const [actionStatus,setActionStatus]=useState<string|null>(null);
+  const [preliminary,setPreliminary]=useState<{weekKey:string;review:WeeklyReview}|null>(null);
+  const onReview=useCallback((weekKey:string,review:WeeklyReview|null)=>{
+    setPreliminary(review?{weekKey,review}:null);
+  },[]);
 
   const payload= !isDemo ? live.data as {sessions?:Report[];weekly?:Report[]}|null : null;
   const sessions=useMemo<Report[]>(()=>isDemo?demoSessions:(payload?.sessions??[]),[isDemo,payload]);
   const weekly=useMemo<Report[]>(()=>isDemo?demoWeekly:(payload?.weekly??[]),[isDemo,payload]);
   const source=useMemo(()=>tab==="sessions"?sessions:tab==="weekly"?weekly:[...sessions,...weekly],[tab,sessions,weekly]);
   const index=Math.min(period,Math.max(0,source.length-1));
-  const selected=source[index];
+  const stored=source[index];
+  const selected=useMemo<Report|undefined>(()=>{
+    if (!stored || !preliminary || stored.status!=="withheld" || stored.weekKey!==preliminary.weekKey) return stored;
+    return {...stored,...preliminary.review.teamStats,performance:preliminary.review.ranking,
+      standings:preliminary.review.standings,coverageIncomplete:true,preliminary:true};
+  },[stored,preliminary]);
   const ranking=useMemo<Player[]>(()=>selected && Array.isArray(selected.performance)?selected.performance as Player[]:[],[selected]);
   const standings=selected && Array.isArray(selected.standings)?selected.standings as Player[]:[];
   const filtered=ranking.filter(player=>String(player.name??"Unknown").toLowerCase().includes(query.toLowerCase()));
@@ -53,11 +62,17 @@ export default function ReportsPage() {
   const chartData=useMemo<Array<Record<string,string|number|null>>>(()=>{
     const numberOrNull=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)?value:null;
     if(tab==="players") return ranking.map(p=>({name:String(p.name??"Unknown"),rating:numberOrNull((p.statistics as Player)?.averageRating),goals:numberOrNull((p.statistics as Player)?.goals)}));
-    return source.slice(0,8).reverse().map(r=>({name:String(r.weekKey??r.startAt??"Unavailable"),wins:numberOrNull(r.wins),draws:numberOrNull(r.draws),losses:numberOrNull(r.losses),goalsFor:numberOrNull(r.goalsFor),goalsAgainst:numberOrNull(r.goalsAgainst)}));
-  },[tab,ranking,source]);
+    return source.slice(0,8).reverse().map(item=>{
+      const r=item===stored&&selected?selected:item;
+      return {name:String(r.weekKey??r.startAt??"Unavailable"),wins:numberOrNull(r.wins),draws:numberOrNull(r.draws),losses:numberOrNull(r.losses),goalsFor:numberOrNull(r.goalsFor),goalsAgainst:numberOrNull(r.goalsAgainst)};
+    });
+  },[tab,ranking,source,stored,selected]);
   const topComponents=ranking[0]?.components as Player | undefined;
   const componentData=[["Rating","averageRating"],["Position","positionContribution"],["Consistency","consistencyParticipation"],["MOTM","manOfTheMatch"]]
     .map(([name,key])=>({name,value:typeof topComponents?.[key]==="number"?topComponents[key] as number:null}));
+  const hasOutcomes=chartData.some(item=>tab==="players"?item.rating!==null:[item.wins,item.draws,item.losses].some(value=>value!==null));
+  const hasGoals=chartData.some(item=>item.goalsFor!==null||item.goalsAgainst!==null);
+  const hasComponents=componentData.some(item=>item.value!==null);
 
   function navigate(delta:number){setPeriod(value=>Math.max(0,Math.min(source.length-1,value+delta)));setQuery("");}
   function periodLabel(r:Report){
@@ -67,7 +82,7 @@ export default function ReportsPage() {
   }
   function copySummary(){
     if(!selected)return;
-    const text=`Fr3sh FC · ${periodLabel(selected)}\nRecord: ${selected.wins??"—"} wins, ${selected.draws??"—"} draws, ${selected.losses??"—"} losses\nGoals: ${selected.goalsFor??"—"} scored, ${selected.goalsAgainst??"—"} conceded\nTop player: ${ranking[0]?.name??"Unavailable"}${reportIsIncomplete(selected)?"\nIncomplete reporting period: statistics are based on available archived matches.":""}`;
+    const text=`Fr3sh FC · ${periodLabel(selected)}${selected.preliminary?" · Preliminary preview":""}\nRecord: ${selected.wins??"—"} wins, ${selected.draws??"—"} draws, ${selected.losses??"—"} losses\nGoals: ${selected.goalsFor??"—"} scored, ${selected.goalsAgainst??"—"} conceded\nTop player: ${ranking[0]?.name??"Unavailable"}${reportIsIncomplete(selected)?"\nIncomplete reporting period: statistics are based on available archived matches.":""}`;
     void navigator.clipboard.writeText(text).then(()=>setActionStatus("Summary copied."),()=>setActionStatus("Unable to copy the summary."));
   }
   function downloadCsv(){
@@ -90,7 +105,7 @@ export default function ReportsPage() {
     ctx.fillStyle="#d7b84a";ctx.fillRect(0,0,1200,14);
     ctx.drawImage(crest,1060,36,80,80);
     ctx.fillStyle="#f4f1e8";ctx.font="bold 44px Arial";ctx.fillText("Fr3sh FC Performance Report",56,82,960);
-    ctx.font="24px Arial";ctx.fillStyle="#b7babd";ctx.fillText(selected?periodLabel(selected):"Reporting period unavailable",56,125);
+    ctx.font="24px Arial";ctx.fillStyle="#b7babd";ctx.fillText(`${periodLabel(selected)}${selected.preliminary?" · Preliminary preview":""}`,56,125,960);
     ctx.fillStyle="#f4f1e8";ctx.font="bold 30px Arial";ctx.fillText(`Record  ${selected?.wins??"—"}-${selected?.draws??"—"}-${selected?.losses??"—"}`,56,190);
     ctx.fillText(`Goals  ${selected?.goalsFor??"—"}-${selected?.goalsAgainst??"—"}`,56,230);
     ctx.font="24px Arial";ctx.fillStyle="#d7b84a";ctx.fillText(`${reportIsIncomplete(selected)?"Archived-match leader":"Overall player award"}: ${String(ranking[0]?.name??"Unavailable")}`,56,270,1080);
@@ -125,10 +140,13 @@ export default function ReportsPage() {
     </Card>
     {!selected ? <Card className="mt-5 p-8 text-center text-sm text-[#85898d]">{live.loading&&!isDemo?"Loading reports...":"No reports available."}</Card> : <>
       {reportIsIncomplete(selected) ? <div className="mt-4 rounded-md border border-amber-500/25 bg-amber-500/8 px-4 py-3 text-xs text-amber-300">Incomplete reporting period · statistics are based on available archived matches.</div>:null}
+      {selected.preliminary===true&&<div className="mt-3 text-xs text-amber-300">Preliminary worker preview · not a finalized or published report.</div>}
       {tab==="weekly" && typeof selected.weekKey==="string"
-        && ((selected.status==="withheld" && selected.reason==="a recorded coverage gap overlaps the reporting interval") || selected.approval!=null)
+        && (selected.status==="withheld" || (selected.approval!=null && (selected.approval as Report).status!=="published"))
         ? <WeeklyApprovalPanel key={selected.weekKey} weekKey={selected.weekKey}
-          eligible={selected.status==="withheld" && selected.reason==="a recorded coverage gap overlaps the reporting interval"} demo={isDemo}/>:null}
+          eligible={selected.status==="withheld"} demo={isDemo}
+          reason={typeof selected.reason==="string"?selected.reason:undefined}
+          issues={selected.completenessIssues as Parameters<typeof WeeklyApprovalPanel>[0]["issues"]} onReview={onReview}/>:null}
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[["Record",`${wins??"—"}-${draws??"—"}-${losses??"—"}`,"W-D-L"],["Win percentage",winPct==null?"Unavailable":`${winPct}%`,"Completed matches"],["Goals",`${selected.goalsFor??"—"} scored`,"Goals scored"],["Conceded",`${selected.goalsAgainst??"—"} conceded`,"Goals against"],["Goal difference",selected.goalsFor!=null&&selected.goalsAgainst!=null?String(Number(selected.goalsFor)-Number(selected.goalsAgainst)):"Unavailable","GF minus GA"]].map(([label,value,detail])=><Card key={label} className="p-4"><div className="text-xs text-[#92969a]">{label}</div><div className="mt-2 text-xl font-semibold">{value}</div><div className="mt-1 text-[11px] text-[#777b80]">{detail}</div></Card>)}
       </div>
@@ -142,7 +160,7 @@ export default function ReportsPage() {
               {[["position","Positions"],["appearances","Appearances"],["averageRating","Rating component"],["positionContribution","Position contribution"],["consistencyParticipation","Consistency and participation"],["manOfTheMatch","Man of the Match component"]].map(([key,label])=><div key={key}><span className="text-[#85898d]">{label}:</span> {String((p.components as Player)?.[key]??"Unavailable")}</div>)}
             </div>
           </details>)}</div>
-          {ranking.length===0&&<p className="py-8 text-center text-xs text-[#85898d]">No finalized player ranking is available.</p>}
+          {ranking.length===0&&<p className="py-8 text-center text-xs text-[#85898d]">{selected.status==="withheld"?"Request a validated preview to review available player statistics.":"No finalized player ranking is available."}</p>}
         </Card>
         <div className="space-y-5">
           <Card className="p-5"><h2 className="text-sm font-semibold">{reportIsIncomplete(selected)?"Archived-match performance award":"Overall player award"}</h2><div className="mt-4 text-lg font-semibold text-[#d7b84a]">{ranking[0]?.name ? String(ranking[0].name) : "Unavailable"}</div><p className="mt-1 text-xs text-[#85898d]">{ranking[0]?.score!=null?`${String(ranking[0].score)} performance points`:"No sufficiently reliable award available"}</p></Card>
@@ -150,12 +168,12 @@ export default function ReportsPage() {
           <Card className="p-5"><h2 className="text-sm font-semibold">Category leaders</h2><div className="mt-3 space-y-2 text-xs">{standings.length?standings.map((leader,i)=><div key={i} className="flex justify-between"><span className="text-[#85898d]">{String(leader.category)}</span><b>{Array.isArray(leader.names)?leader.names.join(" & "):"Unavailable"} · {String(leader.value??"—")}</b></div>):<p className="text-[#85898d]">Unavailable</p>}</div></Card>
         </div>
       </div>
-      <Card className="mt-5 p-5"><div className="mb-4 flex items-center gap-2"><BarChart3 size={16} className="text-[#d7b84a]"/><h2 className="text-sm font-semibold">{tab==="players"?"Player performance comparison":"Match outcomes by reporting period"}</h2></div><div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartData}><CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={false}/><XAxis dataKey="name" stroke="#777b80" fontSize={11}/><YAxis stroke="#777b80" fontSize={11}/><Tooltip contentStyle={{background:"#202124",border:"1px solid rgba(255,255,255,.1)",borderRadius:8,fontSize:12}}/><Legend/><Bar dataKey={tab==="players"?"rating":"wins"} name={tab==="players"?"Average rating":"Wins"} fill="#4ade80"/>{tab!=="players"&&<><Bar dataKey="draws" name="Draws" fill="#d7b84a"/><Bar dataKey="losses" name="Losses" fill="#ef4444"/></>}</BarChart></ResponsiveContainer></div></Card>
-      {tab!=="players"&&<Card className="mt-5 p-5"><h2 className="text-sm font-semibold">Goals by reporting period</h2><p className="mt-1 text-xs text-[#85898d]">Unavailable values are omitted.</p><div className="mt-4 h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartData}><CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={false}/><XAxis dataKey="name" stroke="#777b80" fontSize={11}/><YAxis stroke="#777b80" fontSize={11}/><Tooltip contentStyle={{background:"#202124",border:"1px solid rgba(255,255,255,.1)",borderRadius:8,fontSize:12}}/><Legend/><Bar dataKey="goalsFor" name="Scored" fill="#4ade80"/><Bar dataKey="goalsAgainst" name="Conceded" fill="#ef4444"/></BarChart></ResponsiveContainer></div></Card>}
-      {ranking.length>0&&<Card className="mt-5 p-5"><h2 className="text-sm font-semibold">Performance components · {String(ranking[0].name??"Unknown")}</h2><p className="mt-1 text-xs text-[#85898d]">Stored component scores for the leading player.</p><div className="mt-4 h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={componentData}><CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={false}/><XAxis dataKey="name" stroke="#777b80" fontSize={11}/><YAxis stroke="#777b80" fontSize={11}/><Tooltip contentStyle={{background:"#202124",border:"1px solid rgba(255,255,255,.1)",borderRadius:8,fontSize:12}}/><Bar dataKey="value" name="Component score" fill="#d7b84a"/></BarChart></ResponsiveContainer></div></Card>}
+      <Card className="mt-5 p-5"><div className="mb-4 flex items-center gap-2"><BarChart3 size={16} className="text-[#d7b84a]"/><h2 className="text-sm font-semibold">{tab==="players"?"Player performance comparison":"Match outcomes by reporting period"}</h2></div>{hasOutcomes?<div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartData}><CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={false}/><XAxis dataKey="name" stroke="#777b80" fontSize={11}/><YAxis stroke="#777b80" fontSize={11}/><Tooltip contentStyle={{background:"#202124",border:"1px solid rgba(255,255,255,.1)",borderRadius:8,fontSize:12}}/><Legend/><Bar dataKey={tab==="players"?"rating":"wins"} name={tab==="players"?"Average rating":"Wins"} fill="#4ade80"/>{tab!=="players"&&<><Bar dataKey="draws" name="Draws" fill="#d7b84a"/><Bar dataKey="losses" name="Losses" fill="#ef4444"/></>}</BarChart></ResponsiveContainer></div>:<p className="text-xs text-[#85898d]">No verified outcome data is available for this comparison.</p>}</Card>
+      {tab!=="players"&&<Card className="mt-5 p-5"><h2 className="text-sm font-semibold">Goals by reporting period</h2><p className="mt-1 text-xs text-[#85898d]">Unavailable values are omitted.</p>{hasGoals?<div className="mt-4 h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartData}><CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={false}/><XAxis dataKey="name" stroke="#777b80" fontSize={11}/><YAxis stroke="#777b80" fontSize={11}/><Tooltip contentStyle={{background:"#202124",border:"1px solid rgba(255,255,255,.1)",borderRadius:8,fontSize:12}}/><Legend/><Bar dataKey="goalsFor" name="Scored" fill="#4ade80"/><Bar dataKey="goalsAgainst" name="Conceded" fill="#ef4444"/></BarChart></ResponsiveContainer></div>:<p className="mt-4 text-xs text-[#85898d]">No verified goal data is available for this comparison.</p>}</Card>}
+      {ranking.length>0&&hasComponents&&<Card className="mt-5 p-5"><h2 className="text-sm font-semibold">Performance components · {String(ranking[0].name??"Unknown")}</h2><p className="mt-1 text-xs text-[#85898d]">{selected.preliminary?"Preliminary":"Stored"} component scores for the leading player.</p><div className="mt-4 h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={componentData}><CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={false}/><XAxis dataKey="name" stroke="#777b80" fontSize={11}/><YAxis stroke="#777b80" fontSize={11}/><Tooltip contentStyle={{background:"#202124",border:"1px solid rgba(255,255,255,.1)",borderRadius:8,fontSize:12}}/><Bar dataKey="value" name="Component score" fill="#d7b84a"/></BarChart></ResponsiveContainer></div></Card>}
     </>}
     {selected&&<section className="report-print hidden">
-      <h1>Fr3sh FC performance report</h1><h2>{periodTitle}</h2>
+      <h1>Fr3sh FC performance report</h1><h2>{periodTitle}{selected.preliminary?" · Preliminary preview":""}</h2>
       {reportIsIncomplete(selected)&&<p>Incomplete period: statistics are based on available archived matches.</p>}
       <p>Record: {wins??"Unavailable"} wins, {draws??"Unavailable"} draws, {losses??"Unavailable"} losses</p>
       <p>Goals scored: {String(selected.goalsFor??"Unavailable")} · conceded: {String(selected.goalsAgainst??"Unavailable")}</p>

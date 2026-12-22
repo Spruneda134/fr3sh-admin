@@ -24,6 +24,8 @@ describe("report exports", () => {
     expect(reportIsIncomplete({ coverageIncomplete: false, approval: { status: "rejected" } })).toBe(false);
     expect(reportCsv({ ...gap, performance: [] }, "Week"))
       .toContain("Incomplete: available archived matches only");
+    expect(reportCsv({ preliminary:true, coverageIncomplete:true }, "Week"))
+      .toContain("Preliminary preview; Incomplete: available archived matches only");
   });
 
   it("includes every player in a large leaderboard and preserves long names", () => {

@@ -37,7 +37,7 @@ export function reportCsv(report: ReportRecord, period: string): string {
   const rows = (ranking.length ? ranking : [null]).map((entry, index) => {
     const player = object(entry);
     const sources = { player, statistics: object(player.statistics), components: object(player.components) };
-    return [period, reportIsIncomplete(report) ? "Incomplete: available archived matches only" : "Coverage not marked incomplete",
+    return [period, `${report.preliminary === true ? "Preliminary preview; " : ""}${reportIsIncomplete(report) ? "Incomplete: available archived matches only" : "Coverage not marked incomplete"}`,
       report.modelVersion, ...columns.map(([, source, key]) => key === "rank" && entry !== null ? player.rank ?? index + 1 : sources[source][key])];
   });
   return [header, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
