@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Fr3sh FC Operations",
-  description: "Private operations and observability dashboard",
+  title: { default: "Fr3sh FC", template: "%s · Fr3sh FC" },
+  description: "Fr3sh FC club analytics and administration",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

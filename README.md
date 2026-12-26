@@ -1,10 +1,22 @@
-# Fr3sh FC - Operations & Observability Dashboard
+# Fr3sh FC - Club Analytics Platform
 
-A private Next.js operations dashboard for the Fr3sh FC autonomous publishing bot.
+A Next.js club analytics platform for Fr3sh FC, with a public match archive and a protected operations dashboard for the autonomous publishing bot.
 
 ## Relationship
 
 The [fr3sh-bot](https://github.com/Spruneda134/fr3sh-bot) is the Railway worker; this separate application reads operational data and offers configuration and billing mutations through club-scoped dashboard RPCs. It does not directly poll EA, publish to X, or call OpenAI or Resend.
+
+## Public analytics routes
+
+- `/` - club overview
+- `/matches` and `/matches/[id]` - match archive and match breakdown
+- `/squad` and `/players/[id]` - archived player directory and profiles
+- `/leaderboards` - club statistical leaderboards
+- `/compare` - shareable player comparison entry point
+- `/reports` - published session and weekly reports
+- `/records`, `/awards`, `/head-to-head`, and `/chemistry` - club history surfaces
+
+Public pages use dedicated, read-only Supabase RPC projections. The projection functions are hard-scoped to `common-gen5:55725` and do not accept public club identifiers. Underlying operational and administrative tables remain protected by RLS and are not publicly readable.
 
 **Deployment gate:** the V1.4 migration chain has been tested with PGlite, not against a production-like Supabase instance containing a copy of the previous schema and data. Validate the real grants, RLS, concurrent transactions, existing data and deployment/rollback procedure in isolated staging before approval. Do not apply production migrations or deploy without an approved change window.
 
@@ -126,6 +138,9 @@ Review in this order; do not apply until outstanding blockers are fixed and prod
 2. `20261222000000_dashboard_live_v140.sql`
 3. `20261223000000_dashboard_runtime_config_v141.sql`
 4. `20261224000000_dashboard_billing_v142.sql` (optional: manual billing; without it the billing page reports unavailable and mutations are disabled)
+5. `20270101000000_v200_public_platform.sql` (public analytics projections; do not apply until staging security verification is complete)
+6. `20270102000000_v200_advanced_public_projections.sql` (comparison, chemistry, head-to-head, records, awards and richer player projections)
+7. `20270103000000_v200_public_period_awards_names.sql` (period-aware player profiles, persisted period awards and public lineup player names)
 
 Do not apply production migrations through demo mode or the dashboard.
 

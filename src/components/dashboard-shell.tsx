@@ -29,6 +29,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const isDemo = process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DASHBOARD_DEMO_MODE === "true";
   const [identity,setIdentity]=useState<{identity?:string;administrator?:boolean}|null>(null);
   useEffect(()=>{
@@ -41,12 +42,50 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return ()=>{active=false};
   },[isDemo]);
 
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+
+  useEffect(() => {
+    const close = () => setMobileOpen(false);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+      previous?.focus();
+    };
+  }, [mobileOpen]);
+
   return (
     <div className="min-h-screen bg-[#101113] text-[#f4f1e8]">
-      <aside className={`fixed inset-y-0 left-0 z-40 border-r border-white/8 bg-[#17181a] transition-all ${collapsed ? "w-[76px]" : "w-[248px]"} ${mobileOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`}>
+      {mobileOpen && <button type="button" className="fixed inset-0 z-35 bg-black/70 lg:hidden" aria-label="Close navigation backdrop" onClick={() => setMobileOpen(false)} />}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 border-r border-white/8 bg-[#17181a] transition-all ${collapsed ? "w-[76px]" : "w-[248px]"} ${mobileOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`}
+        aria-label="Dashboard sidebar"
+        aria-hidden={isMobile && !mobileOpen}
+        inert={isMobile && !mobileOpen ? true : undefined}
+      >
         <div className="flex h-20 items-center border-b border-white/8 px-5">
           <Image src="/crest.webp" alt="Fr3sh FC crest" width={44} height={44} className="shrink-0 object-contain" />
           {!collapsed && <div className="ml-3 min-w-0"><div className="font-semibold">Fr3sh FC</div><div className="text-xs text-[#96999d]">Operations</div></div>}
+          {!collapsed && <Link href="/" className="ml-auto hidden text-[10px] text-[#85898d] hover:text-white lg:block" title="View Club Site">Club site</Link>}
           <button className="ml-auto lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close navigation"><X size={18}/></button>
         </div>
         <nav className="space-y-1 p-3" aria-label="Dashboard navigation">
