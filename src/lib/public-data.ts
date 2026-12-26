@@ -10,15 +10,18 @@ export type PublicOverview = {
     matchesPlayed?: number; wins?: number; draws?: number; losses?: number;
     winPercentage?: number; goalsFor?: number; goalsAgainst?: number; goalDifference?: number;
   };
-  division?: { division?: number; season?: number; observedAt?: string; source?: string };
-  eaSnapshot?:{gamesPlayed?:number;wins?:number;draws?:number;losses?:number;goalsFor?:number;goalsAgainst?:number;skillRating?:number;promotions?:number;relegations?:number;observedAt?:string};
+  division?: { division?: number; label?:string; season?: number; observedAt?: string; source?: string };
+  highestDivision?: string;
+  eaSnapshot?:{matchesPlayed?:number;gamesPlayed?:number;wins?:number;draws?:number;losses?:number;winPercentage?:number;goalsFor?:number;goalsAgainst?:number;skillRating?:number;promotions?:number;relegations?:number;division?:number;season?:number;observedAt?:string};
   spotlight?:{topScorer?:{playerId:string;name:string;value:number};topAssister?:{playerId:string;name:string;value:number};highestRating?:{playerId:string;name:string;value:number};manOfTheSession?:{playerId:string;name:string;period:string;startAt:string};manOfTheWeek?:{playerId:string;name:string;weekKey:string}};
   latestMatch?: {
     id?: string; completedAt?: string; opponentName?: string; clubScore?: number;
+    completedAtChicago?: string;
     opponentScore?: number; result?: "win"|"draw"|"loss"; competitionType?: string;
   };
   recentMatches?: Array<{
     id:string; completed_at:string; opponent_name:string; club_score:number;
+    completed_at_chicago?:string;
     opponent_score:number; result:"win"|"draw"|"loss"; competition_type:string;
   }>;
   latestDataAt?: string;
@@ -56,7 +59,7 @@ export async function getPublicMatches(input: {
   };
 }
 
-export async function getPublicMatch(id: string) {
+export async function getPublicMatch(id: string): Promise<{match?:{id:string;completedAt:string;completedAtChicago?:string;opponentName:string;clubScore:number;opponentScore:number;result:string;competitionType:string};players:Array<{id:string;name:string;preferredName?:string;accountName?:string;matchPosition?:string;goals?:number;assists?:number;rating?:number;shots?:number;tackleAttempts?:number;completedPasses?:number;passAccuracy?:number;tackles?:number;interceptions?:number;saves?:number;cleanSheet?:boolean;manOfTheMatch?:boolean}>}> {
   if(publicDemoEnabled()) return {
     match:{id,completedAt:"2026-12-20T18:30:00Z",opponentName:"Northbridge FC",clubScore:4,opponentScore:2,result:"win",competitionType:"league"},
     players:[
@@ -69,14 +72,20 @@ export async function getPublicMatch(id: string) {
   const { data, error } = await supabase.rpc("public_get_match", { p_match_id: id });
   if (error) throw new Error("Match not found or temporarily unavailable.");
   return data as {
-    match?:{id:string;completedAt:string;opponentName:string;clubScore:number;opponentScore:number;result:string;competitionType:string};
-    players:Array<{id:string;name:string;matchPosition?:string;goals?:number;assists?:number;rating?:number;shots?:number;completedPasses?:number;passAccuracy?:number;tackles?:number;interceptions?:number;saves?:number;cleanSheet?:boolean;manOfTheMatch?:boolean}>;
+    match?:{id:string;completedAt:string;completedAtChicago?:string;opponentName:string;clubScore:number;opponentScore:number;result:string;competitionType:string};
+    players:Array<{id:string;name:string;preferredName?:string;accountName?:string;matchPosition?:string;goals?:number;assists?:number;rating?:number;shots?:number;completedPasses?:number;passAccuracy?:number;tackles?:number;interceptions?:number;saves?:number;cleanSheet?:boolean;manOfTheMatch?:boolean}>;
   };
 }
 
-export async function getPublicPlayers(search?: string) {
+type PublicPlayerStats = {appearances?:number;goals?:number;assists?:number;goalsPerMatch?:number;assistsPerMatch?:number;averageRating?:number;manOfTheMatch?:number;asOf?:string};
+type PublicDirectoryPlayer = PublicPlayerStats & {id:string;name:string;username?:string;accountName?:string;active?:boolean;position?:string;archive?:PublicPlayerStats};
+
+export async function getPublicPlayers(search?: string): Promise<{players:PublicDirectoryPlayer[];total:number}> {
   if(publicDemoEnabled()) {
-    const players=publicDemo.players.filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase()));
+    const players=publicDemo.players.filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase())).map(p=>({
+      ...p,archive:{...p},appearances:p.appearances+12,goals:p.goals+18,assists:p.assists+7,
+      asOf:"2026-12-20T18:30:00Z",
+    }));
     return {players,total:players.length};
   }
   const supabase = await createClient();
@@ -85,7 +94,7 @@ export async function getPublicPlayers(search?: string) {
   });
   if (error) throw new Error("Public squad data is temporarily unavailable.");
   return data as {
-    players:Array<{id:string;name:string;appearances?:number;goals?:number;assists?:number;averageRating?:number;manOfTheMatch?:number}>;
+    players:PublicDirectoryPlayer[];
     total:number;
   };
 }
@@ -110,7 +119,11 @@ export async function getPublicPlayer(id: string, period="all", from?:string, to
       player:{id:p.id,name:p.name,position:p.id==="demo-keeper"?"Goalkeeper":p.id==="demo-guard"?"Defender":"Forward"},
       period,
       stats:{...periodStats,goalsPerMatch:Number((periodStats.goals/periodStats.appearances).toFixed(2)),assistsPerMatch:Number((periodStats.assists/periodStats.appearances).toFixed(2)),completedPasses:p.id==="demo-keeper"?780:920,passAttempts:p.id==="demo-keeper"?860:1060,passAccuracy:p.id==="demo-keeper"?90.7:86.8,tackles:p.id==="demo-guard"?82:31,interceptions:p.id==="demo-guard"?41:18,saves:p.id==="demo-keeper"?96:0,cleanSheets:p.id==="demo-keeper"?14:3,manOfTheMatch:p.manOfTheMatch},
-      eaReported:{matchesPlayed:p.appearances+12,goals:p.goals+18,assists:p.assists+7,scope:"EA-reported cumulative totals; historical scope is not implied as a verified career"},
+      eaReported:{matchesPlayed:p.appearances+12,goals:p.goals+18,assists:p.assists+7,
+        goalsPerMatch:Number(((p.goals+18)/(p.appearances+12)).toFixed(2)),
+        assistsPerMatch:Number(((p.assists+7)/(p.appearances+12)).toFixed(2)),
+        averageRating:p.averageRating,manOfTheMatch:p.manOfTheMatch,asOf:"2026-12-20T18:30:00Z",
+        scope:"Demo EA member endpoint cumulative totals; cross-club career coverage is not verified."},
       recent,
       positionDistribution:[{position:"Forward",matches:periodStats.appearances}],
       manOfTheSession:[{period:"demo-session-1",startAt:"2026-12-20T16:00:00Z",playerId:p.id,playerName:p.name}],
@@ -127,7 +140,7 @@ export async function getPublicPlayer(id: string, period="all", from?:string, to
     player?:{id:string;name:string;position?:string};
     period?:string;
     stats?:{appearances?:number;goals?:number;assists?:number;goalsPerMatch?:number;assistsPerMatch?:number;averageRating?:number;completedPasses?:number;passAttempts?:number;passAccuracy?:number;shots?:number;tackles?:number;interceptions?:number;saves?:number;cleanSheets?:number;manOfTheMatch?:number};
-    eaReported?:{matchesPlayed?:number;goals?:number;assists?:number;ratingKnownMatches?:number;asOf?:string;scope?:string};
+    eaReported?:{matchesPlayed?:number;goals?:number;assists?:number;goalsPerMatch?:number;assistsPerMatch?:number;goalContributions?:number;goalContributionsPerMatch?:number;averageRating?:number;manOfTheMatch?:number;asOf?:string;scope?:string}|null;
     recent:Array<{completedAt:string;goals?:number;assists?:number;rating?:number;matchPosition?:string}>;
     positionDistribution?:Array<{position:string;matches:number}>;
     manOfTheSession?:Array<{period:string;startAt?:string;playerId:string;playerName:string}>;
@@ -136,13 +149,15 @@ export async function getPublicPlayer(id: string, period="all", from?:string, to
   };
 }
 
-export async function getPublicLeaderboard(category = "goals") {
+export async function getPublicLeaderboard(category = "goals", period="all", from?:string, to?:string) {
   if(publicDemoEnabled()) {
-    const rows=publicDemo.players.map(p=>({...p,passes:p.id==="demo-keeper"?780:920,passAttempts:p.id==="demo-keeper"?860:1060,passAccuracy:p.id==="demo-keeper"?90.7:86.8,tackles:p.id==="demo-guard"?82:31,interceptions:p.id==="demo-guard"?41:18,saves:p.id==="demo-keeper"?96:0,cleanSheets:p.id==="demo-keeper"?14:3}));
+    const rows=publicDemo.players.map(p=>({...p,appearances:p.appearances+(period==="ea"?12:0),goals:p.goals+(period==="ea"?18:0),assists:p.assists+(period==="ea"?7:0),passes:p.id==="demo-keeper"?780:920,passAttempts:p.id==="demo-keeper"?860:1060,passAccuracy:p.id==="demo-keeper"?90.7:86.8,tackles:p.id==="demo-guard"?82:31,interceptions:p.id==="demo-guard"?41:18,saves:p.id==="demo-keeper"?96:0,cleanSheets:p.id==="demo-keeper"?14:3}));
     return {category,eligibility:{minimumAppearances:category==="average_rating"||category==="pass_accuracy"?2:1,minimumPassAttempts:category==="pass_accuracy"?20:null},rows};
   }
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("public_leaderboard", { p_category: category });
+  const { data, error } = await supabase.rpc("public_leaderboard", {
+    p_category:category,p_period:period,p_from:from||null,p_to:to||null,
+  });
   if (error) throw new Error("Public leaderboard data is temporarily unavailable.");
   return data as {
     category:string;
@@ -160,31 +175,44 @@ export async function getPublicReports() {
   const { data, error } = await supabase.rpc("public_reports");
   if (error) throw new Error("Public reports are temporarily unavailable.");
   return data as {
-    sessions:Array<{id:string;startAt:string;endAt?:string;wins:number;draws:number;losses:number;goalsFor:number;goalsAgainst:number;coverageIncomplete?:boolean;manOfTheSession?:{playerId:string;playerName:string}}>;
-    weekly:Array<{weekKey:string;intervalStartAt:string;intervalEndAt:string;status:string;reason?:string;matchCount:number;matchIds:string[];manOfTheWeek?:{playerId:string;playerName:string}}>;
+    sessions:Array<{id:string;startAt:string;startAtChicago?:string;endAt?:string;endAtChicago?:string;wins:number;draws:number;losses:number;goalsFor:number;goalsAgainst:number;coverageIncomplete?:boolean;manOfTheSession?:{playerId:string;playerName:string}}>;
+    weekly:Array<{weekKey:string;intervalStartAt:string;intervalStartChicago?:string;intervalEndAt:string;intervalEndChicago?:string;matchCount:number;manOfTheWeek?:{playerId:string;playerName:string}}>;
   };
 }
 
-export async function getPublicComparison(playerA:string,playerB:string) {
+export async function getPublicReportDetail(type:"session"|"weekly",id:string) {
+  if(publicDemoEnabled()) {
+    if(type==="weekly") return {type:"weekly",weekKey:id,intervalStartChicago:"2026-12-14T06:00:00-06:00",intervalEndChicago:"2026-12-21T06:00:00-06:00",matchCount:5,matchIds:["demo-match-044","demo-match-045","demo-match-046","demo-match-047","demo-match-048"],matchesDetail:[
+      {id:"demo-match-048",completedAtChicago:"2026-12-20T12:30:00-06:00",opponentName:"Northbridge FC",clubScore:4,opponentScore:2,result:"win"},
+    ]};
+    return {type:"session",id,startAtChicago:"2026-12-20T10:00:00-06:00",endAtChicago:"2026-12-20T14:00:00-06:00",matches:4,wins:3,draws:1,losses:0,goalsFor:10,goalsAgainst:4,goalDifference:6,coverageIncomplete:false,matchIds:["demo-match-045","demo-match-046","demo-match-047","demo-match-048"],matchesDetail:[{id:"demo-match-048",completedAtChicago:"2026-12-20T12:30:00-06:00",opponentName:"Northbridge FC",clubScore:4,opponentScore:2,result:"win"}]};
+  }
+  const supabase=await createClient();
+  const {data,error}=await supabase.rpc("public_report_detail",{p_type:type,p_id:id});
+  if(error) throw new Error("Report detail is temporarily unavailable.");
+  return data as Record<string,unknown>;
+}
+
+export async function getPublicComparison(playerA:string,playerB:string,source="ea"): Promise<{coverage:string;players:Array<Record<string,string|number>>}> {
   if (publicDemoEnabled()) {
     const a=publicDemo.players.find(p=>p.id===playerA) ?? publicDemo.players[0];
     const b=publicDemo.players.find(p=>p.id===playerB) ?? publicDemo.players[1];
-    const stats=(p:typeof publicDemo.players[number])=>({
-      id:p.id,name:p.name,position:p.id==="demo-keeper"?"Goalkeeper":p.id==="demo-guard"?"Defender":"Forward",
-      appearances:p.appearances,goals:p.goals,assists:p.assists,
-      goalsPerMatch:Number((p.goals/p.appearances).toFixed(2)),
-      assistsPerMatch:Number((p.assists/p.appearances).toFixed(2)),
-      averageRating:p.averageRating,completedPasses:p.id==="demo-keeper"?780:920,
-      passAttempts:p.id==="demo-keeper"?860:1060,
-      passAccuracy:p.id==="demo-keeper"?90.7:86.8,shots:p.id==="demo-ace"?55:38,
-      tackles:p.id==="demo-guard"?82:31,interceptions:p.id==="demo-guard"?41:18,
-      saves:p.id==="demo-keeper"?96:0,cleanSheets:p.id==="demo-keeper"?14:3,
-      manOfTheMatch:p.manOfTheMatch,
-    });
-    return {coverage:"Demo data; replacement deployment data is archived matches only.",players:[stats(a),stats(b)]};
+    const stats=(p:typeof publicDemo.players[number])=>{
+      const appearances=p.appearances+(source==="ea"?12:0);
+      const goals=p.goals+(source==="ea"?18:0);
+      const assists=p.assists+(source==="ea"?7:0);
+      const shared={id:p.id,name:p.name,appearances,goals,assists,goalContributions:goals+assists,
+        goalsPerMatch:Number((goals/appearances).toFixed(2)),assistsPerMatch:Number((assists/appearances).toFixed(2)),
+        averageRating:p.averageRating,manOfTheMatch:p.manOfTheMatch};
+      return source==="ea"?{...shared,asOf:"2026-12-20T18:30:00Z"}:{...shared,
+        completedPasses:p.id==="demo-keeper"?780:920,passAttempts:p.id==="demo-keeper"?860:1060,
+        passAccuracy:p.id==="demo-keeper"?90.7:86.8,tackles:p.id==="demo-guard"?82:31,
+        interceptions:p.id==="demo-guard"?41:18,saves:p.id==="demo-keeper"?96:0,cleanSheets:p.id==="demo-keeper"?14:3};
+    };
+    return {coverage:source==="ea"?"Synthetic demo EA cumulative totals.":"Synthetic demo archive totals.",players:[stats(a),stats(b)]};
   }
   const supabase=await createClient();
-  const {data,error}=await supabase.rpc("public_player_comparison",{p_player_a:playerA,p_player_b:playerB});
+  const {data,error}=await supabase.rpc("public_player_comparison",{p_player_a:playerA,p_player_b:playerB,p_source:source});
   if(error) throw new Error("Comparison data is temporarily unavailable.");
   return data as {coverage:string;players:Array<Record<string,string|number>>};
 }

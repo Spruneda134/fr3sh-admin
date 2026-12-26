@@ -1,10 +1,18 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { getPublicMatches } from "@/lib/public-data";
+import Loading from "../loading";
 
 export const metadata: Metadata = { title:"Match center", description:"Search and filter the Fr3sh FC archived match history." };
 
-export default async function MatchesPage({searchParams}:{searchParams:Promise<{search?:string;competition?:string;result?:string;from?:string;to?:string;sort?:string;page?:string}>}) {
+type MatchesPageProps = {searchParams:Promise<{search?:string;competition?:string;result?:string;from?:string;to?:string;sort?:string;page?:string}>};
+
+export default function MatchesPage(props:MatchesPageProps) {
+  return <Suspense fallback={<Loading/>}><MatchesContent {...props}/></Suspense>;
+}
+
+async function MatchesContent({searchParams}:MatchesPageProps) {
   const params=await searchParams;
   const page=Math.max(1,Number(params.page||1)||1);
   let payload;
@@ -30,7 +38,7 @@ export default async function MatchesPage({searchParams}:{searchParams:Promise<{
     <div className="border border-white/8">
       <div className="hidden grid-cols-[120px_1fr_90px_120px_100px] border-b border-white/8 px-4 py-3 text-[10px] uppercase tracking-wider text-[#777b80] md:grid"><span>Date</span><span>Opponent</span><span>Score</span><span>Competition</span><span>Result</span></div>
       {payload.matches.map(match=><Link key={match.id} href={`/matches/${encodeURIComponent(match.id)}`} className="grid grid-cols-[88px_1fr_70px] items-center px-4 py-4 text-sm hover:bg-white/[0.025] md:grid-cols-[120px_1fr_90px_120px_100px]">
-        <span className="text-xs text-[#777b80]">{new Date(match.completedAt).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"2-digit"})}</span><span className="font-semibold">{match.opponentName}</span><span className="text-center font-bold">{match.clubScore}–{match.opponentScore}</span><span className="hidden text-xs text-[#777b80] md:block">{match.competitionType}</span><span className={`hidden text-right text-xs font-bold md:block ${match.result==="win"?"text-green-400":match.result==="draw"?"text-[#aaa]":"text-red-400"}`}>{match.result==="win"?"WIN":match.result==="draw"?"DRAW":"LOSS"}</span>
+        <span className="text-xs text-[#777b80]">{new Date(match.completedAt).toLocaleDateString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",year:"2-digit"})}</span><span className="font-semibold">{match.opponentName}</span><span className="text-center font-bold">{match.clubScore}–{match.opponentScore}</span><span className="hidden text-xs text-[#777b80] md:block">{match.competitionType}</span><span className={`hidden text-right text-xs font-bold md:block ${match.result==="win"?"text-green-400":match.result==="draw"?"text-[#aaa]":"text-red-400"}`}>{match.result==="win"?"WIN":match.result==="draw"?"DRAW":"LOSS"}</span>
       </Link>)}
       {!payload.matches.length&&<div className="p-8 text-center text-sm text-[#777b80]">No matches match this archive filter.</div>}
     </div>

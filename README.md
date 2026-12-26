@@ -76,7 +76,7 @@ The first migration is in the bot repository:
 
 `fr3sh-bot/supabase/migrations/20261221000000_dashboard_authorization_v140.sql`
 
-It creates `dashboard_administrators` and authorization functions. Three subsequent migrations are listed below. All four are currently unapplied and require further review before any production application.
+It creates `dashboard_administrators` and authorization functions. Three subsequent dashboard migrations are listed below. Their production status must be established from the actual schema, function definitions and operational records before applying anything.
 
 Provision an administrator only after applying the migration:
 
@@ -132,7 +132,7 @@ No provider billing credentials are required. Automatic budget monitoring and no
 
 ## Migration order
 
-Review in this order; do not apply until outstanding blockers are fixed and production approval is given:
+Review these dashboard and public migrations in order alongside the bot's full migration chain; do not apply until outstanding blockers are fixed and production approval is given:
 
 1. `20261221000000_dashboard_authorization_v140.sql`
 2. `20261222000000_dashboard_live_v140.sql`
@@ -141,14 +141,18 @@ Review in this order; do not apply until outstanding blockers are fixed and prod
 5. `20270101000000_v200_public_platform.sql` (public analytics projections; do not apply until staging security verification is complete)
 6. `20270102000000_v200_advanced_public_projections.sql` (comparison, chemistry, head-to-head, records, awards and richer player projections)
 7. `20270103000000_v200_public_period_awards_names.sql` (period-aware player profiles, persisted period awards and public lineup player names)
+8. `20270104000000_v201_public_accuracy.sql` (V2.0.1 squad aggregation, preferred names, EA/archive overview, report projections and player identity fixes)
+9. `20270105000000_v202_ea_cumulative.sql` (EA cumulative snapshots and restricted report projections; backfill requires matching successful endpoint observations and active verified match identities; unrelated validation warnings do not invalidate a poll)
 
 Do not apply production migrations through demo mode or the dashboard.
+
+**V2.0.2 deployment gate:** Rehearse the pending migration on representative staging data with actual Supabase roles and the deployed worker, and verify trusted observations for the expected players. Current members without verified archive-linked identities and unsupported EA metrics are documented limitations, not reasons to invent data. The EA member endpoint scope is not a verified cross-club career; missing or unverified statistics are not replaced with archive values.
 
 ## Conditional deployment checklist
 
 These are operator instructions, **not an authorization to deploy**:
 
-1. Back up the database and rehearse the complete migration chain and rollback on isolated staging with the actual V1.3 schema, representative data, Supabase Auth roles and concurrent clients. Check the project's migration history and confirm all four listed files are unapplied; never rewrite applied migrations. Run the existing tests, including `npm test` in both applications.
+1. Back up the database and rehearse the pending migrations and rollback on isolated staging with the actual schema, representative data, Supabase Auth roles and concurrent clients. Previous SQL Editor runs may not appear in migration history: inspect schema, function definitions and grants rather than assuming a migration is absent. Never rewrite applied migrations. Run the existing tests, including `npm test` in both applications.
 2. After approval, use the project's established Supabase migration process to apply the SQL files in the exact order above. Apply the fourth only for manual billing. If using the Supabase SQL editor, paste and run each complete file separately in order; record the operation using the team's migration-history process (the SQL editor does not automatically register CLI migration history). Confirm the `common-gen5:55725` club row exists first. Do not run an unrestricted migration push without checking every pending migration.
 3. In Supabase Auth, disable public signups, configure the production site URL and allow the exact dashboard `/auth/callback` redirect URL; add `http://localhost:3000/auth/callback` only for local testing. Create/invite the administrator through Supabase Auth and copy the verified user's UUID. As the database owner, manually run:
 

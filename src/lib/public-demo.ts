@@ -4,7 +4,7 @@ export const publicDemo = {
     totals:{matchesPlayed:48,wins:26,draws:9,losses:13,winPercentage:54.2,goalsFor:112,goalsAgainst:78,goalDifference:34},
     division:{division:3,season:6,observedAt:"2026-12-20T18:30:00Z",source:"currentSeasonLeaderboard/search"},
     eaSnapshot:{gamesPlayed:48,wins:26,draws:9,losses:13,goalsFor:112,goalsAgainst:78,skillRating:1850,promotions:4,relegations:2,observedAt:"2026-12-20T18:30:00Z"},
-    spotlight:{topScorer:{playerId:"demo-ace",name:"Ace",value:31},topAssister:{playerId:"demo-nova",name:"Nova",value:24},highestRating:{playerId:"demo-ace",name:"Ace",value:8.6},manOfTheSession:{playerId:"demo-nova",name:"Nova",period:"demo-session-1",startAt:"2026-12-20T16:00:00Z"},manOfTheWeek:{playerId:"demo-ace",name:"Ace",weekKey:"2026-12-14"}},
+    spotlight:{topScorer:{playerId:"demo-ace",name:"Ace",value:49},topAssister:{playerId:"demo-nova",name:"Nova",value:31},highestRating:{playerId:"demo-ace",name:"Ace",value:8.6},manOfTheSession:{playerId:"demo-nova",name:"Nova",period:"demo-session-1",startAt:"2026-12-20T16:00:00Z"},manOfTheWeek:{playerId:"demo-ace",name:"Ace",weekKey:"2026-12-14"}},
     latestMatch:{id:"demo-match-048",completedAt:"2026-12-20T18:30:00Z",opponentName:"Northbridge FC",clubScore:4,opponentScore:2,result:"win" as const,competitionType:"league"},
     recentMatches:[
       {id:"demo-match-048",completed_at:"2026-12-20T18:30:00Z",opponent_name:"Northbridge FC",club_score:4,opponent_score:2,result:"win" as const,competition_type:"league"},

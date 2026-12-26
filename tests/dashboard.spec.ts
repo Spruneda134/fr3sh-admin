@@ -4,6 +4,8 @@ test("root renders the public club overview", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Fr3sh FC" })).toBeVisible();
+  await expect(page.getByText("Win %",{exact:true}).locator("..").getByText("54.2%",{exact:true})).toBeVisible();
+  await expect(page.getByText("EA cumulative leaders · archive-based session and weekly awards")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("public-overview.png"), fullPage:true, caret:"initial" });
 });
 
@@ -53,6 +55,13 @@ test("public analytics routes render and capture representative screenshots", as
   for (const route of ["/", "/matches", "/players/demo-ace", "/leaderboards", "/compare?a=demo-ace&b=demo-nova", "/chemistry"]) {
     await page.goto(route);
     await expect(page.locator("main")).toBeVisible();
+    await expect(page.getByText("Loading club analytics…")).toHaveCount(0);
+    if (route.startsWith("/players") || route.startsWith("/compare")) {
+      const chart = page.locator(".recharts-surface").first();
+      await expect(chart).toBeVisible();
+      const box = await chart.boundingBox();
+      expect(box && box.width > 1 && box.height > 1).toBe(true);
+    }
     const name = route === "/" ? "public-overview"
       : route.startsWith("/matches") ? "match-center"
       : route.startsWith("/players") ? "player-profile"
@@ -61,6 +70,24 @@ test("public analytics routes render and capture representative screenshots", as
       : "club-chemistry";
     await page.screenshot({ path:testInfo.outputPath(`${testInfo.project.name}-${name}.png`), fullPage:true, caret:"initial" });
   }
+});
+
+test("public player source selectors keep cumulative and archive totals separate", async ({page}) => {
+  await page.goto("/players/demo-ace");
+  await expect(page.getByText("Appearances",{exact:true}).locator("..").getByText("50",{exact:true})).toBeVisible();
+  await page.getByLabel("Reporting period").selectOption("all");
+  await page.getByRole("button",{name:"Apply period"}).click();
+  await expect(page.getByText("Appearances",{exact:true}).locator("..").getByText("38",{exact:true})).toBeVisible();
+  await expect(page.getByText("Club archive statistics",{exact:true})).toBeVisible();
+  await expect(page.getByText("Goal contributions",{exact:true}).locator("..").getByText("45",{exact:true})).toBeVisible();
+  await expect(page.getByText("Most recent match in selected archive period: Forward")).toBeVisible();
+
+  await page.goto("/compare?a=demo-ace&b=demo-nova");
+  await expect(page.getByText("Appearances",{exact:true}).locator("..").getByText("50",{exact:true})).toBeVisible();
+  await page.getByRole("combobox",{name:"Source",exact:true}).selectOption("archive");
+  await page.getByRole("button",{name:"Compare",exact:true}).click();
+  await expect(page.getByText("Appearances",{exact:true}).locator("..").getByText("38",{exact:true})).toBeVisible();
+  await expect(page.getByText("Synthetic demo archive totals.")).toBeVisible();
 });
 
 for (const route of [
